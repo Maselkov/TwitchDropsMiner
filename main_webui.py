@@ -58,6 +58,9 @@ if __name__ == "__main__":
 
     # Apply webui-only monkey-patches before constructing Settings/Twitch.
     import webui.patches  # noqa
+    from webui.watchdog import watchdog, install as install_watchdog
+
+    install_watchdog()
 
     warnings.simplefilter("default", ResourceWarning)
 
@@ -220,6 +223,7 @@ if __name__ == "__main__":
         """Called when NiceGUI server starts - begin Twitch backend initialization."""
         # Start the backend in a separate task so it doesn't block server startup
         asyncio.create_task(start_backend())
+        asyncio.create_task(watchdog.run(lambda: twitch_client))
 
     async def start_backend():
         """Initialize Twitch client and run the backend."""
@@ -245,14 +249,17 @@ if __name__ == "__main__":
         200 while the app is running, 503 otherwise. Being logged out is not
         unhealthy (reported as twitch_state LOGGED_OUT). Once logged in, health
         requires: the main state machine hasn't exited and no fatal error or
-        shutdown has occurred.
+        shutdown has occurred, and the stall watchdog must not have detected
+        the miner being stuck (see webui/watchdog.py).
         """
         if twitch_client is None:
             return JSONResponse({"status": "starting"}, status_code=503)
+        stall_reason = watchdog.stall_reason
         healthy = (
             exit_status == 0
             and twitch_client.gui.running
             and twitch_client._state is not State.EXIT
+            and stall_reason is None
         )
         twitch_state = (
             twitch_client._state.name
@@ -263,6 +270,7 @@ if __name__ == "__main__":
             {
                 "status": "ok" if healthy else "unhealthy",
                 "twitch_state": twitch_state,
+                **({"stalled": stall_reason} if stall_reason else {}),
             },
             status_code=200 if healthy else 503,
         )
