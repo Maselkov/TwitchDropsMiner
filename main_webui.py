@@ -61,6 +61,12 @@ if __name__ == "__main__":
     from webui.watchdog import watchdog, install as install_watchdog
 
     install_watchdog()
+    from webui.resilience import (
+        maintenance_fallback,
+        install as install_resilience,
+    )
+
+    install_resilience()
 
     warnings.simplefilter("default", ResourceWarning)
 
@@ -224,6 +230,7 @@ if __name__ == "__main__":
         # Start the backend in a separate task so it doesn't block server startup
         asyncio.create_task(start_backend())
         asyncio.create_task(watchdog.run(lambda: twitch_client))
+        asyncio.create_task(maintenance_fallback.run(lambda: twitch_client))
 
     async def start_backend():
         """Initialize Twitch client and run the backend."""

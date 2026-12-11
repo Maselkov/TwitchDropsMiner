@@ -70,6 +70,7 @@ class Watchdog:
         self.exit_on_stall = os.environ.get("WATCHDOG_EXIT_ON_STALL", "0").lower() in (
             "1", "true", "yes", "on"
         )
+        self.client: Twitch | None = None
         # main loop
         self.main_task: asyncio.Task[Any] | None = None
         self.main_busy_since: float | None = None
@@ -186,10 +187,6 @@ class Watchdog:
                 self._reported = True
                 msg = f"Watchdog: miner stalled - {reason}"
                 logger.error(msg + "\n" + self._dump_stacks(client))
-                try:
-                    client.print(msg)
-                except Exception:
-                    pass
             if self.exit_on_stall:
                 logger.error("Watchdog: WATCHDOG_EXIT_ON_STALL is set, exiting")
                 sys.stdout.flush()
@@ -229,6 +226,7 @@ def install(wd: Watchdog = watchdog) -> None:
     @wraps(orig_init)
     def __init__(self, *args, **kwargs):
         orig_init(self, *args, **kwargs)
+        wd.client = self
         tracked = _TrackedEvent(wd)
         if self._state_change.is_set():
             tracked.set()
